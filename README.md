@@ -1,6 +1,6 @@
 # Jolti
 
-Feature/build number: **0.0.4**. It appears as Build 0.0.4 on the Dictation page and Version 0.0.4 in Settings, the window title, and the tray tooltip. The number is read from the running executable. For each future feature release, increment the final number in `src/Jolti/Jolti.csproj` by one (0.0.5, 0.0.6, and so on), then publish a new build. This counter is separate from saved settings and does not change merely because the source files changed.
+Feature/build number: **0.0.5**. It appears as Build 0.0.5 on the Dictation page and Version 0.0.5 in Settings, the window title, and the tray tooltip. The number is read from the running executable. For each future feature release, increment the final number in `src/Jolti/Jolti.csproj` by one (0.0.5, 0.0.6, and so on), then publish a new build. This counter is separate from saved settings and does not change merely because the source files changed.
 
 A private, local Windows voice dictation app built with C# / .NET 8 / WPF. Hold **Ctrl + Win**, speak, and release to transcribe with local Whisper, clean up the text, and type it directly into the focused app without touching your clipboard. No audio leaves your device.
 
