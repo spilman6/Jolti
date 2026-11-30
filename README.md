@@ -23,7 +23,7 @@ The first transcription loads the model. CPU processing can take several seconds
 
 Manual **Start in 3 seconds** and the tray's **Start/Stop Dictation** let you record without holding keys. Focus your destination during the countdown and stop through the tray. Sessions stop after two minutes. Closing the window hides it; use tray **Exit** to quit.
 
-By default, local voice activity detection also stops a recording after speech has begun and 1.5 seconds of silence. It uses only the captured PCM level, runs in memory, and can be disabled in Settings. Initial silence does not end a recording, and manual/hotkey stop still works.
+By default, local voice activity detection also stops a hands-free (tray) recording after speech has begun and 1.5 seconds of silence. Hold-to-talk recordings (hotkey or pill) ignore pauses and run until you release. It uses only the captured PCM level, runs in memory, and can be disabled in Settings. Initial silence does not end a recording, and manual/hotkey stop still works.
 
 You can also press and hold the small status pill above the primary taskbar to dictate, then release the mouse button to transcribe. The pill does not activate Jolti, so keep the destination text field focused before pressing it. Releasing outside the pill still stops recording. The tray and hotkey controls continue to work.
 Double-click the pill to open Settings. A brief mouse hold threshold distinguishes dictation from a double-click; a quick single click does nothing.

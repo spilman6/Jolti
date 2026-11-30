@@ -163,7 +163,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private async void OnLimit(object? sender, EventArgs e) { if (_recording) await StopAsync(); }
     private void OnSilenceDetected() => _dispatcher.BeginInvoke(new Action(async () =>
     {
-        if (!_recording || !_saved.AutoStopOnSilence) return;
+        if (!_recording || _heldRecording || !_saved.AutoStopOnSilence) return;
         Message = "Silence detected. Finishing dictation...";
         await StopAsync();
     }));
@@ -199,11 +199,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         try
         {
-            _target = _paster.CaptureTarget(); _audio.Start(_saved.MicrophoneId, _saved.AutoStopOnSilence);
+            // Hold-to-talk ends on release, so pauses mid-sentence must not stop it.
+            var autoStop = _saved.AutoStopOnSilence && !held;
+            _target = _paster.CaptureTarget(); _audio.Start(_saved.MicrophoneId, autoStop);
             _heldRecording = held; _recording = true; RawTranscript = ""; FinalText = ""; Status = "Recording";
-            Message = _saved.AutoStopOnSilence
-                ? "Microphone is on. Jolti stops after 1.5 seconds of silence; you can also stop manually."
-                : held ? "Microphone is on. Release the hotkey to stop." : "Microphone is on. Use Stop dictation in the tray. Maximum duration: 2 minutes.";
+            Message = held ? "Microphone is on. Release the hotkey to stop."
+                : autoStop ? "Microphone is on. Jolti stops after 1.5 seconds of silence; you can also stop manually."
+                : "Microphone is on. Use Stop dictation in the tray. Maximum duration: 2 minutes.";
             _limit.Start();
             if (_saved.RecordingSoundEnabled && _sound != null) PlayStartSound();
             else MutePlayback();

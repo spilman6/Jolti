@@ -169,9 +169,12 @@ internal static class Program
             Check(fakeAudio.Recording, "Hotkey release cannot end a pill-held recording");
             model.EndPillHold(); PumpUntil(() => model.CanEdit);
             Check(model.Status == "Text inserted" && !fakeAudio.Recording, "Pill release transcribes and inserts text");
-            fakeHotkey.Press(); fakeAudio.DetectSilence(); PumpUntil(() => model.CanEdit);
-            Check(model.Status == "Text inserted" && !fakeAudio.Recording, "VAD silence event automatically stops and transcribes");
-            fakeHotkey.Release();
+            fakeHotkey.Press();
+            Check(!fakeAudio.LastAutoStop, "Hotkey hold starts capture without silence auto-stop");
+            fakeAudio.DetectSilence(); PumpFor(200);
+            Check(model.Status == "Recording" && fakeAudio.Recording, "Pauses do not end a hotkey-held recording");
+            fakeHotkey.Release(); PumpUntil(() => model.CanEdit);
+            Check(model.Status == "Text inserted" && !fakeAudio.Recording, "Release after a pause transcribes");
             model.MutePlaybackWhileRecording = true;
             Check(model.SettingsNote.Contains("unsaved"), "Playback mute setting is a draft until saved");
             model.SaveSettingsCommand.Execute(null);
@@ -321,6 +324,13 @@ internal static class Program
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
     }
     private static void Check(bool condition, string name) { if (!condition) throw new Exception(name); _checks++; Console.WriteLine("PASS " + name); }
+    private static void PumpFor(int milliseconds)
+    {
+        var frame = new DispatcherFrame();
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(milliseconds) };
+        timer.Tick += (_, _) => frame.Continue = false;
+        timer.Start(); Dispatcher.PushFrame(frame); timer.Stop();
+    }
     private static void PumpUntil(Func<bool> done)
     {
         var frame = new DispatcherFrame();
@@ -332,11 +342,11 @@ internal static class Program
     }
     private sealed class TestAudio : IAudioRecorder
     {
-        public bool Recording, Fail, StopFail; public int Starts;
+        public bool Recording, Fail, StopFail, LastAutoStop; public int Starts;
         public event Action<Exception>? Failed { add { } remove { } }
         public event Action? SilenceDetected;
         public IReadOnlyList<Microphone> GetMicrophones() => [new(-1, "Test microphone")];
-        public void Start(int id, bool autoStopOnSilence = true) { if (Fail) throw new IOException("Test device failure"); Recording = true; Starts++; }
+        public void Start(int id, bool autoStopOnSilence = true) { if (Fail) throw new IOException("Test device failure"); Recording = true; Starts++; LastAutoStop = autoStopOnSilence; }
         public void DetectSilence() => SilenceDetected?.Invoke();
         public Task<byte[]> StopAsync() { Recording = false; return StopFail ? Task.FromException<byte[]>(new IOException("Test stop failure")) : Task.FromResult(new byte[100]); }
         public void Dispose() { }
