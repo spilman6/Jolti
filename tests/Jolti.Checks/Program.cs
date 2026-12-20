@@ -163,6 +163,9 @@ internal static class Program
 
             // Load shared styles without constructing App, whose startup owns real hardware and tray services.
             var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            // This console runner does not enter Application.Run. Install the same
+            // dispatcher context WPF normally supplies so awaits resume on the UI thread.
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
             application.Resources = (ResourceDictionary)Application.LoadComponent(new Uri("/Jolti;component/Views/Styles.xaml", UriKind.Relative));
             var fakeAudio = new TestAudio(); var fakeHotkey = new TestHotkey(); var fakePaster = new TestPaster();
             var fakeSound = new TestSound();
