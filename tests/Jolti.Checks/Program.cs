@@ -102,6 +102,33 @@ internal static class Program
             Check(SpokenCommands.Apply(cleanup.Clean("keep this. remove this scratch that replacement")) == "Keep this. replacement.", "Spoken backtracking removes the current thought");
             Check(SpokenCommands.Apply(cleanup.Clean("shopping bullet point apples bullet point pears")) == "Shopping\n• apples\n• pears.", "Spoken bullet list commands");
             Check(SpokenCommands.Apply(cleanup.Clean("steps numbered item mix numbered item bake")) == "Steps\n1. mix\n2. bake.", "Spoken numbered list commands");
+            Check(cleanup.Clean("um, uh.") == "", "Filler-only punctuation does not produce a stray period");
+            Check(cleanup.Clean("i, i need this very very soon") == "I need this very very soon.", "Sentence-start stutter removed but emphasis preserved");
+            Check(cleanup.Clean("check um.example and uh_value") == "Check um.example and uh_value.", "Cleanup preserves identifiers containing hesitation syllables");
+            var modeSettings = new AppSettings();
+            var profileWords = new[] { new DictionaryEntry(Guid.NewGuid(), "jolty", "Jolti") };
+            var profileSnippets = new[] { new SnippetEntry(Guid.NewGuid(), "my link", "https://example.org/Raw") };
+            string Profile(string raw) => WritingProfile.Apply(raw, modeSettings, cleanup, profileWords, profileSnippets);
+            Check(Profile("um hello") == "Hello.", "Natural writing mode uses existing cleanup behavior");
+            modeSettings.WritingMode = WritingModes.Literal;
+            Check(Profile("um, jolty comma my link  ") == "um, jolty comma my link  ", "Literal mode bypasses all postprocessing");
+            modeSettings.WritingMode = WritingModes.Developer;
+            Check(Profile("var i = 0;\n  comma jolty") == "var i = 0;\n  comma Jolti", "Developer mode preserves formatting and command words, but applies dictionary");
+            Check(Profile("my link") == "https://example.org/Raw", "Developer mode keeps explicit snippets");
+            modeSettings.WritingMode = WritingModes.Professional;
+            Check(Profile("um i'm ready and we'll go") == "I am ready and we will go.", "Professional mode expands common contractions");
+            modeSettings.WritingMode = WritingModes.Instructor;
+            Check(Profile("hey students, here's the assignment") == "Hey students,\n\nHere's the assignment.", "Instructor mode formats a class greeting");
+            Check(Profile("my link") == "https://example.org/Raw", "Profile formatting leaves snippet output unchanged");
+            modeSettings.CleanupEnabled = false;
+            Check(Profile("hey students, here's the assignment") == "hey students, here's the assignment", "Cleanup off skips profile-specific prose rules");
+            modeSettings.WritingMode = "invalid";
+            Check(WritingModes.Normalize(modeSettings.WritingMode) == WritingModes.Natural, "Unknown writing mode safely defaults to Natural");
+            Check(Pcm16AudioLevel.Rms(new byte[] { 0, 0, 123 }) == 0, "PCM level ignores incomplete sample and stays at zero during silence");
+            Check(Math.Abs(Pcm16AudioLevel.Rms(new byte[] { 0, 0x40, 0, 0xC0 }) - .5) < .00001, "PCM level handles positive and negative little-endian samples");
+            Check(Pcm16AudioLevel.Rms(new byte[] { 0, 0x80 }) == 1, "PCM level handles minimum signed sample without overflow");
+            Check(Pcm16AudioLevel.BarHeight(0) == 1 && Pcm16AudioLevel.BarHeight(.5) > 1 && Pcm16AudioLevel.BarHeight(1) == 12, "Meter height reflects level and remains within pill bounds");
+            Check(Pcm16AudioLevel.BarHeight(double.NaN) == 1 && Pcm16AudioLevel.BarHeight(5) == 12, "Invalid and over-range meter inputs are safe");
             var vad = new VoiceActivityDetector();
             var speechFrame = Enumerable.Repeat((byte)0x20, 1600).ToArray();
             var silenceFrame = new byte[1600];
@@ -115,7 +142,9 @@ internal static class Program
             Check(DictionaryCorrections.Apply("c++ and anne", new[] { new DictionaryEntry(Guid.NewGuid(), "c++", "C++"), new DictionaryEntry(Guid.NewGuid(), "anne", "$Ann") }) == "C++ and $Ann", "Dictionary treats punctuation and replacement characters literally");
             var storage = new LocalStorage(root);
             var defaults = storage.Load();
-            Check(!defaults.SaveHistory && defaults.Hotkey == "Ctrl + Win", "Privacy defaults");
+            Check(!defaults.SaveHistory && defaults.Hotkey == "Ctrl + Win" && defaults.WritingMode == WritingModes.Natural, "Privacy defaults and natural writing mode");
+            File.WriteAllText(Path.Combine(root, "settings.json"), "{\"Hotkey\":\"Ctrl + Alt\"}");
+            Check(storage.Load().WritingMode == WritingModes.Natural, "Existing pre-profile settings migrate without changing defaults");
             storage.Save(new AppSettings { Hotkey = "Ctrl + Alt", SaveHistory = true });
             Check(storage.Load().SaveHistory && storage.Load().Hotkey == "Ctrl + Alt", "Settings round trip");
             IHistoryRepository history = storage;
@@ -141,7 +170,7 @@ internal static class Program
             storage.Save(new AppSettings { TranscriptionMode = "Fake (test only)" });
             using var model = new MainViewModel(fakeAudio, new FakeTranscriptionService(), cleanup, fakePaster, fakeHotkey, storage, history, fakeSound, playbackMuter: fakePlayback);
             model.Initialize();
-            Check(model.BuildVersion == "0.0.5" && model.AppVersion == "Version 0.0.5" && model.BuildLabel == "Build 0.0.5" && model.WindowTitle.Contains("Version 0.0.5"), "Build badge and version come from the running assembly");
+            Check(model.BuildVersion == "0.0.6" && model.AppVersion == "Version 0.0.6" && model.BuildLabel == "Build 0.0.6" && model.WindowTitle.Contains("Version 0.0.6"), "Build badge and version come from the running assembly");
             var originalModelPath = model.ModelPath;
             foreach (var choice in model.AvailableModels)
             {
@@ -159,11 +188,14 @@ internal static class Program
             model.SelectedHotkey = savedHotkey;
             Check(model.SettingsNote.Contains("up to date"), "Reverting edits clears unsaved settings notice");
             fakeHotkey.Press(); Check(model.Status == "Recording" && fakeAudio.Recording, "Press starts capture");
+            fakeAudio.LatestRms = .3;
+            Check(model.MicrophoneLevel == .3, "Live level is available during recording");
             fakeHotkey.Press(); Check(fakeAudio.Starts == 1, "Repeated press does not overlap capture");
             Check(fakeSound.Plays == 1, "Start cue plays once after capture starts");
             fakeHotkey.Release(); PumpUntil(() => model.CanEdit);
             Check(model.Status == "Text inserted" && fakePaster.Text == "This is a jolti test transcript.", "Release transcribes, cleans and pastes");
             Check(fakeSound.EndPlays == 1, "End cue plays once after hotkey release");
+            Check(model.MicrophoneLevel == 0, "Microphone meter reports silence outside recording");
             Check(model.BeginPillHold() && fakeAudio.Recording, "Pill hold starts recording without countdown");
             fakeHotkey.Release();
             Check(fakeAudio.Recording, "Hotkey release cannot end a pill-held recording");
@@ -175,6 +207,16 @@ internal static class Program
             Check(model.Status == "Recording" && fakeAudio.Recording, "Pauses do not end a hotkey-held recording");
             fakeHotkey.Release(); PumpUntil(() => model.CanEdit);
             Check(model.Status == "Text inserted" && !fakeAudio.Recording, "Release after a pause transcribes");
+            model.WritingMode = WritingModes.Literal;
+            Check(model.ActiveWritingMode == WritingModes.Natural && model.SettingsNote.Contains("unsaved"), "Draft writing mode does not change active behavior");
+            fakeHotkey.Press(); fakeHotkey.Release(); PumpUntil(() => model.CanEdit);
+            Check(fakePaster.Text == "This is a jolti test transcript.", "Unsaved writing mode does not affect dictation");
+            model.SaveSettingsCommand.Execute(null);
+            Check(storage.Load().WritingMode == WritingModes.Literal && model.ActiveWritingMode == WritingModes.Literal, "Saved writing mode persists and becomes active");
+            fakeHotkey.Press(); fakeHotkey.Release(); PumpUntil(() => model.CanEdit);
+            Check(fakePaster.Text == model.RawTranscript && fakePaster.Text.StartsWith("um "), "Saved literal mode inserts original transcript");
+            model.WritingMode = WritingModes.Natural;
+            model.SaveSettingsCommand.Execute(null);
             model.MutePlaybackWhileRecording = true;
             Check(model.SettingsNote.Contains("unsaved"), "Playback mute setting is a draft until saved");
             model.SaveSettingsCommand.Execute(null);
@@ -299,6 +341,16 @@ internal static class Program
             // Preview the overlay's visual states without showing or capturing any desktop window.
             var indicator = new RecordingIndicator(model);
             Check(indicator.IsHitTestVisible && !indicator.ShowActivated, "Pill accepts mouse input without activating its window");
+            var bars = ((System.Windows.Controls.Primitives.UniformGrid)indicator.FindName("WaveBars")).Children.OfType<Border>().ToArray();
+            fakeAudio.LatestRms = 0;
+            fakeHotkey.Press();
+            PumpFor(150);
+            Check(bars.All(bar => bar.Height == 1), "Recording meter is flat during simulated silence");
+            fakeAudio.LatestRms = .5;
+            PumpFor(150);
+            Check(bars[^1].Height > 1 && bars[^1].Height <= 12, "Recording meter responds to actual simulated levels");
+            fakeHotkey.Release(); PumpUntil(() => model.CanEdit);
+            Check(bars.All(bar => bar.Height == 1), "Recording meter clears after insertion");
             foreach (var state in new[] { "Idle", "Recording", "Transcribing", "Text inserted", "Error" })
             {
                 typeof(MainViewModel).GetProperty(nameof(MainViewModel.Status))!.SetValue(model, state);
@@ -340,9 +392,10 @@ internal static class Program
         timer.Start(); Dispatcher.PushFrame(frame); timer.Stop();
         if (!done()) throw new TimeoutException("Workflow did not finish");
     }
-    private sealed class TestAudio : IAudioRecorder
+    private sealed class TestAudio : IAudioRecorder, IAudioLevelSource
     {
         public bool Recording, Fail, StopFail, LastAutoStop; public int Starts;
+        public double LatestRms { get; set; }
         public event Action<Exception>? Failed { add { } remove { } }
         public event Action? SilenceDetected;
         public IReadOnlyList<Microphone> GetMicrophones() => [new(-1, "Test microphone")];

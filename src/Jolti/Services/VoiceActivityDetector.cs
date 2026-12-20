@@ -15,15 +15,12 @@ public sealed class VoiceActivityDetector
     public bool AddPcm16(ReadOnlySpan<byte> pcm)
     {
         if (_triggered || pcm.Length < 2) return false;
-        double squares = 0;
-        var samples = pcm.Length / 2;
-        for (var i = 0; i < samples; i++)
-        {
-            var sample = (short)(pcm[i * 2] | (pcm[i * 2 + 1] << 8));
-            var normalized = sample / 32768d;
-            squares += normalized * normalized;
-        }
-        var rms = Math.Sqrt(squares / samples);
+        return AddRms(Pcm16AudioLevel.Rms(pcm));
+    }
+
+    internal bool AddRms(double rms)
+    {
+        if (_triggered) return false;
         var threshold = Math.Max(MinimumSpeechRms, _noiseFloor * 3.5);
 
         if (!_speechStarted)

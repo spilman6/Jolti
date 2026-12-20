@@ -18,7 +18,13 @@ public sealed class TextCleanupService : ITextCleanupService
 {
     public string Clean(string text)
     {
-        var cleaned = Regex.Replace(text, @"\b(um|uh|erm)\b[,\s]*", "", RegexOptions.IgnoreCase);
+        // Only remove standalone hesitation tokens, not fragments such as um.example
+        // or identifier names. Leave ambiguous phrases and intentional emphasis alone.
+        var cleaned = Regex.Replace(text, @"(?<!\S)(?:um|uh|erm)(?=$|[\s,!?;:]|\.(?=\s|$))[ \t]*,?", "", RegexOptions.IgnoreCase);
+        if (cleaned != text && Regex.IsMatch(cleaned, @"^[\s,.!?;:]*$")) return "";
+        // A comma-marked restart at a sentence boundary is more likely to be a
+        // stutter than an intentional repetition. Do not collapse arbitrary words.
+        cleaned = Regex.Replace(cleaned, @"(^|[.!?]\s+)(I|we|you|he|she|they),\s+\2\b", "$1$2", RegexOptions.IgnoreCase);
         cleaned = Regex.Replace(cleaned, @"\s+", " ").Trim();
         cleaned = Regex.Replace(cleaned, @"\s+([,.!?;:])", "$1");
         cleaned = Regex.Replace(cleaned, @"\bi\b", "I");

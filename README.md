@@ -1,6 +1,6 @@
 # Jolti
 
-Feature/build number: **0.0.5**. It appears as Build 0.0.5 on the Dictation page and Version 0.0.5 in Settings, the window title, and the tray tooltip. The number is read from the running executable. For each future feature release, increment the final number in `src/Jolti/Jolti.csproj` by one (0.0.5, 0.0.6, and so on), then publish a new build. This counter is separate from saved settings and does not change merely because the source files changed.
+Feature/build number: **0.0.6**. It appears as Build 0.0.6 on the Dictation page and Version 0.0.6 in Settings, the window title, and the tray tooltip. The number is read from the running executable. For each future feature release, increment the final number in `src/Jolti/Jolti.csproj` by one (0.0.6, 0.0.7, and so on), then publish a new build. This counter is separate from saved settings and does not change merely because the source files changed.
 
 A private, local Windows voice dictation app built with C# / .NET 8 / WPF. Hold **Ctrl + Win**, speak, and release to transcribe with local Whisper, clean up the text, and type it directly into the focused app without touching your clipboard. No audio leaves your device.
 
@@ -114,7 +114,7 @@ Fake mode remains explicitly available for regression testing and returns a fixe
 - Text inserted means Windows accepted the input events, not that the destination confirmed insertion. Elevated apps, secure desktops, games, remote sessions, and apps that reject Unicode simulated input may require manual pasting. Password fields are not inspected or identified: select an ordinary text field before recording.
 - Microphone indices may change after reconnecting devices. Refresh/reselect if needed. Devices that reject 16 kHz capture produce an error.
 - The verified model stays loaded between recordings for speed; each recording uses a fresh processor with prior context disabled. There is no streaming transcription, GPU acceleration, model manager, installer, auto-update, or auto-start.
-- The indicator is a small navy pill centered above the primary screen taskbar. The capsule is 40 by 8 at rest and smoothly grows to 80 by 32 while recording, with thicker activity bars reaching 24 units tall, then shrinks on release over 180 ms. Its bottom edge stays anchored, with rounded ends and no text labels. With Windows animations disabled, size changes are immediate. The dot is red during recording, yellow during transcription, and green after insertion. There are no hover effects. Matching red bars animate during recording and yellow bars pulse during transcription. This is a decorative activity pattern, not an audio-level meter. It remains click-through, never takes focus, and respects the Windows client-area animation preference.
+- The indicator is a small navy pill centered above the primary screen taskbar. The capsule is 40 by 10 at rest and grows to 44 by 20 while recording, with activity bars reaching 12 units tall, then shrinks on release over 180 ms. Its bottom edge stays anchored, with rounded ends and no text labels. With Windows animations disabled, size changes are immediate. The dot is red during recording, yellow during transcription, and green after insertion. There are no hover effects. Red bars show recent microphone RMS levels during capture; yellow bars pulse during transcription. Only the existing in-memory PCM is used to calculate levels, which are cleared when capture ends. It accepts a mouse hold and double-click without taking focus, and respects the Windows client-area preference for decorative animations.
 
 ## Validation
 
@@ -182,3 +182,22 @@ Validation for snippets: Release build completed with zero warnings and errors; 
 Jolti's main window stays on top of other application windows while visible. Minimize or Hide to tray to get it out of the way.
 
 While transcribing and inserting text, Jolti shows the Windows busy cursor in place of standard arrow, text, and link pointers across applications. Completion, cancellation, errors, and normal app exit restore your configured cursor scheme. Apps that draw custom cursors may keep their own pointer. A forced process stop can leave the busy pointer until Jolti restarts (startup reloads the cursor scheme).
+
+
+## Everyday experience (0.0.6)
+
+Settings > Writing mode offers five local, rule-based profiles. Choose a mode and save settings; unsaved selections never affect dictation. Existing settings default to Natural and retain their cleanup and spoken-command preferences.
+
+- **Natural:** standard text cleanup, spoken commands, dictionary and snippets. Cleanup now removes standalone hesitation tokens and narrow comma-marked sentence-start pronoun restarts, preserving ordinary repeated words.
+- **Literal:** insert the Whisper transcript unchanged; all postprocessing (including commands, dictionary and snippets) is bypassed.
+- **Professional:** Natural plus expansion of common pronoun contractions when cleanup is enabled.
+- **Developer:** keep the original transcript casing, spacing and punctuation, with dictionary and snippets available. Prose cleanup and spoken commands are bypassed.
+- **Instructor:** Natural plus a paragraph break after common greetings such as "Hey students," when cleanup is enabled.
+
+These are deterministic formatting rules, not an LLM or a grammar model. They do not infer intent, correct facts, or guarantee transcription accuracy. Professional and Instructor share the same cleanup and spoken-command preferences as Natural. The original transcript remains available for review.
+
+The nine red recording bars now display a rolling history of real RMS microphone levels sampled from the already captured PCM. No additional capture, audio file, network request or persistent meter data is introduced. The yellow processing pulse is still decorative. Silent capture shows short bars, louder capture raises them, and leaving recording resets them.
+
+To undo inserted text, use the focused destination application's native Undo immediately, before further edits. Automatic undo is intentionally not injected: Jolti cannot verify the destination caret, edit history or which input the app actually accepted without weakening its privacy design. Undo behavior varies by application; check the result and use Copy final text if needed.
+
+Validation: the new Windows regression checks cover meter math, simulated indicator responses, writing mode behavior, settings migration, saved-versus-draft selection, and the existing workflow. Run them on Windows with `dotnet run --project tests/Jolti.Checks -c Release`. Manually verify the microphone indicator, profiles, and target application behavior before releasing.

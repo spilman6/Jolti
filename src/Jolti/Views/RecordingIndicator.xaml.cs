@@ -7,6 +7,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Jolti.Infrastructure;
+using Jolti.Services;
 using Jolti.ViewModels;
 namespace Jolti.Views;
 public partial class RecordingIndicator : Window
@@ -14,6 +15,7 @@ public partial class RecordingIndicator : Window
     private readonly MainViewModel _model;
     private readonly Border[] _bars = new Border[9];
     private readonly DispatcherTimer _holdDelay = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    private readonly DispatcherTimer _meterTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
     private bool _mouseHeld;
     private bool _pillStarted;
     public RecordingIndicator(MainViewModel viewModel)
@@ -27,6 +29,7 @@ public partial class RecordingIndicator : Window
             WaveBars.Children.Add(_bars[i]);
         }
         Position();
+        _meterTimer.Tick += OnMeterTick;
         UpdateAnimation();
         _holdDelay.Tick += OnHoldDelay;
         _model.PropertyChanged += OnStatusChanged;
@@ -35,6 +38,8 @@ public partial class RecordingIndicator : Window
         {
             EndPillHold();
             _holdDelay.Tick -= OnHoldDelay;
+            _meterTimer.Stop();
+            _meterTimer.Tick -= OnMeterTick;
             _model.PropertyChanged -= OnStatusChanged;
             SystemParameters.StaticPropertyChanged -= OnDisplayChanged;
             Pill.BeginAnimation(HeightProperty, null);
@@ -101,8 +106,16 @@ public partial class RecordingIndicator : Window
     {
         if (e.PropertyName == nameof(MainViewModel.Status)) UpdateAnimation();
     }
+    private void OnMeterTick(object? sender, EventArgs e)
+    {
+        if (_model.Status != "Recording") return;
+        // Show the nine most recent RMS readings, not stored microphone audio.
+        for (var i = 0; i < _bars.Length - 1; i++) _bars[i].Height = _bars[i + 1].Height;
+        _bars[^1].Height = Pcm16AudioLevel.BarHeight(_model.MicrophoneLevel);
+    }
     private void UpdateAnimation()
     {
+        _meterTimer.Stop();
         var recording = _model.Status == "Recording";
         var processing = _model.Status == "Transcribing";
         // Reserve transparent space so expansion keeps the center and bottom edge anchored.
@@ -145,13 +158,12 @@ public partial class RecordingIndicator : Window
             bar.Margin = new Thickness(recording ? .25 : .75, 0, recording ? .25 : .75, 0);
             bar.Height = 1;
             bar.Opacity = recording || processing ? 1 : .55;
-            // Decorative activity wave, not an audio-level meter. No extra microphone
-            // reads or retained audio are needed. Stop all animation outside active states.
-            if ((recording || processing) && SystemParameters.ClientAreaAnimation)
+            // Recording uses actual levels; only processing uses a decorative pulse.
+            if (processing && SystemParameters.ClientAreaAnimation)
             {
                 var envelope = 1 - Math.Abs(i - 4) / 5.0;
-                var peak = recording ? 3 + 9 * envelope : 1 + 2 * envelope;
-                var animation = new DoubleAnimation(recording ? 2 : 1, peak, TimeSpan.FromMilliseconds(recording ? 290 + (i % 4) * 65 : 650))
+                var peak = 1 + 2 * envelope;
+                var animation = new DoubleAnimation(1, peak, TimeSpan.FromMilliseconds(650))
                 {
                     AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever,
                     BeginTime = TimeSpan.FromMilliseconds(i * 55),
@@ -159,7 +171,8 @@ public partial class RecordingIndicator : Window
                 };
                 bar.BeginAnimation(HeightProperty, animation);
             }
-            else if (recording || processing) bar.Height = recording ? 3 + (4 - Math.Abs(i - 4)) * 2.25 : 1 + (4 - Math.Abs(i - 4)) * .75;
+            else if (processing) bar.Height = 1 + (4 - Math.Abs(i - 4)) * .75;
         }
+        if (recording) _meterTimer.Start();
     }
 }

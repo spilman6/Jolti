@@ -3,7 +3,7 @@ using NAudio.Wave;
 
 namespace Jolti.Services;
 
-public sealed class AudioRecorder : IAudioRecorder
+public sealed class AudioRecorder : IAudioRecorder, IAudioLevelSource
 {
     private WaveInEvent? _input;
     private MemoryStream? _stream;
@@ -11,6 +11,8 @@ public sealed class AudioRecorder : IAudioRecorder
     private TaskCompletionSource<byte[]>? _completion;
     private Exception? _captureError;
     private VoiceActivityDetector? _vad;
+    private double _latestRms;
+    public double LatestRms => Volatile.Read(ref _latestRms);
     private readonly object _gate = new();
     public event Action<Exception>? Failed;
     public event Action? SilenceDetected;
@@ -28,6 +30,7 @@ public sealed class AudioRecorder : IAudioRecorder
         if (WaveIn.DeviceCount == 0) throw new InvalidOperationException("No microphone found. Connect one and allow desktop microphone access in Windows Settings.");
         try
         {
+            Volatile.Write(ref _latestRms, 0d);
             _captureError = null;
             _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
             _stream = new MemoryStream();
@@ -48,8 +51,14 @@ public sealed class AudioRecorder : IAudioRecorder
         {
             try
             {
-                _writer?.Write(e.Buffer, 0, e.BytesRecorded);
-                silenceDetected = _vad?.AddPcm16(e.Buffer.AsSpan(0, e.BytesRecorded)) == true;
+                if (!ReferenceEquals(sender, _input) || _writer == null) return;
+                _writer.Write(e.Buffer, 0, e.BytesRecorded);
+                if (e.BytesRecorded >= 2)
+                {
+                    var rms = Pcm16AudioLevel.Rms(e.Buffer.AsSpan(0, e.BytesRecorded));
+                    Volatile.Write(ref _latestRms, rms);
+                    silenceDetected = _vad?.AddRms(rms) == true;
+                }
             }
             catch (Exception ex) { _captureError = ex; _input?.StopRecording(); }
         }
@@ -61,6 +70,8 @@ public sealed class AudioRecorder : IAudioRecorder
         var error = e.Exception ?? _captureError;
         lock (_gate)
         {
+            if (!ReferenceEquals(sender, _input)) return;
+            Volatile.Write(ref _latestRms, 0d);
             _vad = null;
             try
             {
@@ -99,6 +110,7 @@ public sealed class AudioRecorder : IAudioRecorder
         }
         lock (_gate)
         {
+            Volatile.Write(ref _latestRms, 0d);
             _writer?.Dispose(); _writer = null;
             if (_stream != null)
             {

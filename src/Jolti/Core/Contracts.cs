@@ -6,6 +6,7 @@ public sealed class AppSettings
     public string Hotkey { get; set; } = "Ctrl + Win";
     public string TranscriptionMode { get; set; } = "Local Whisper";
     public string ModelPath { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jolti", "models", "ggml-base.en.bin");
+    public string WritingMode { get; set; } = WritingModes.Natural;
     public bool CleanupEnabled { get; set; } = true;
     public bool SaveHistory { get; set; }
     public bool RecordingSoundEnabled { get; set; } = true;
@@ -23,6 +24,11 @@ public interface IAudioRecorder : IDisposable
     Task<byte[]> StopAsync();
     event Action<Exception>? Failed;
     event Action? SilenceDetected;
+}
+/// <summary>Latest normalized PCM level; read-only, in-memory, and zero when idle.</summary>
+public interface IAudioLevelSource
+{
+    double LatestRms { get; }
 }
 public interface ITranscriptionService
 {
