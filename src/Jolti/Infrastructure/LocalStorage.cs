@@ -13,13 +13,13 @@ public sealed class LocalStorage : ISettingsStore, IHistoryRepository, IDictiona
     private string HistoryPath => Path.Combine(_directory, "history.json");
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
-    private static T Read<T>(string path, T fallback) => File.Exists(path)
+    internal static T Read<T>(string path, T fallback) => File.Exists(path)
         ? JsonSerializer.Deserialize<T>(File.ReadAllText(path)) ?? throw new InvalidDataException("Local data is invalid: " + Path.GetFileName(path))
         : fallback;
 
-    private void Write<T>(string path, T value)
+    internal static void Write<T>(string path, T value)
     {
-        Directory.CreateDirectory(_directory);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temporary = path + ".tmp";
         try
         {

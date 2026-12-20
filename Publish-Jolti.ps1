@@ -93,6 +93,19 @@ try {
     Write-Host "Updated: $(Join-Path $target 'Jolti.exe')"
     if ($hadPreviousBuild) { Write-Host "Previous build saved: $backup" }
 
+    # Copy over the portable Desktop folder. Extra files already there are kept.
+    $desktop = [Environment]::GetFolderPath('Desktop')
+    if ([string]::IsNullOrEmpty($desktop)) { throw 'Could not locate the Desktop folder.' }
+    $desktopTarget = Join-Path $desktop 'Jolti-Windows-x64'
+    try {
+        New-Item -ItemType Directory -Path $desktopTarget -Force | Out-Null
+        Get-ChildItem -LiteralPath $target -Force | Copy-Item -Destination $desktopTarget -Recurse -Force
+    }
+    catch {
+        throw "The installed build was updated, but copying it to $desktopTarget failed: $($_.Exception.Message)"
+    }
+    Write-Host "Updated: $(Join-Path $desktopTarget 'Jolti.exe')"
+
     # Includes all nonignored source changes, including new files and deletions.
     # Published binaries remain excluded by .gitignore.
     Invoke-Git -GitArgs @('add', '--all')

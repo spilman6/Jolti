@@ -35,6 +35,12 @@ public partial class App : Application
         services.AddSingleton<ITextCleanupService, TextCleanupService>();
         services.AddSingleton<ITextPaster, TextPaster>();
         services.AddSingleton<IHotkeyService, HotkeyService>();
+        services.AddSingleton<IVoiceStudioStore>(_ => new VoiceStudioStorage(VoiceStudioStorage.DefaultDirectory));
+        services.AddSingleton<IVoiceEngine>(_ => new ChatterboxVoiceEngine(VoiceStudioStorage.DefaultDirectory));
+        services.AddSingleton<IAudioPreview, AudioPreview>();
+        // Voice samples use their own higher-quality recorder, separate from dictation's.
+        services.AddSingleton(s => new VoiceStudioViewModel(s.GetRequiredService<IVoiceStudioStore>(), s.GetRequiredService<IVoiceEngine>(),
+            new AudioRecorder(VoiceAudio.SampleRate), s.GetRequiredService<IAudioPreview>(), s.GetRequiredService<ISettingsStore>()));
         services.AddSingleton<MainViewModel>(); services.AddSingleton<MainWindow>(); services.AddSingleton<RecordingIndicator>();
         _services = services.BuildServiceProvider();
         var model = _services.GetRequiredService<MainViewModel>();

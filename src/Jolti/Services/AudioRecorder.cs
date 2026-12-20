@@ -3,7 +3,7 @@ using NAudio.Wave;
 
 namespace Jolti.Services;
 
-public sealed class AudioRecorder : IAudioRecorder, IAudioLevelSource
+public sealed class AudioRecorder(int sampleRate = 16000) : IAudioRecorder, IAudioLevelSource
 {
     private WaveInEvent? _input;
     private MemoryStream? _stream;
@@ -34,7 +34,7 @@ public sealed class AudioRecorder : IAudioRecorder, IAudioLevelSource
             _captureError = null;
             _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
             _stream = new MemoryStream();
-            _input = new WaveInEvent { DeviceNumber = microphoneId, WaveFormat = new WaveFormat(16000, 16, 1), BufferMilliseconds = 50 };
+            _input = new WaveInEvent { DeviceNumber = microphoneId, WaveFormat = new WaveFormat(sampleRate, 16, 1), BufferMilliseconds = 50 };
             _writer = new WaveFileWriter(_stream, _input.WaveFormat);
             _vad = autoStopOnSilence ? new VoiceActivityDetector() : null;
             _input.DataAvailable += OnData;

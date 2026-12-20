@@ -10,7 +10,7 @@ using Jolti.ViewModels;
 using Jolti.Views;
 using System.IO;
 
-internal static class Program
+internal static partial class Program
 {
     private static int _checks;
     [STAThread]
@@ -18,6 +18,7 @@ internal static class Program
     {
         try
         {
+            if (args is ["--voice", var reference]) return RunVoiceIntegration(reference);
             var root = Path.GetFullPath(Path.Combine("artifacts", "checks", Guid.NewGuid().ToString("N")));
             Directory.CreateDirectory(root);
             using (var cue = new NAudio.Wave.AudioFileReader(Path.Combine(AppContext.BaseDirectory, "Assets", "bloop.mp3")))
@@ -161,6 +162,8 @@ internal static class Program
             try { new FakeTranscriptionService().TranscribeAsync(new byte[100], cancellation.Token).GetAwaiter().GetResult(); throw new Exception("Cancellation ignored"); }
             catch (OperationCanceledException) { Check(true, "Transcription cancellation"); }
 
+            CheckVoiceServices(root);
+
             // Load shared styles without constructing App, whose startup owns real hardware and tray services.
             var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             // This console runner does not enter Application.Run. Install the same
@@ -173,7 +176,7 @@ internal static class Program
             storage.Save(new AppSettings { TranscriptionMode = "Fake (test only)" });
             using var model = new MainViewModel(fakeAudio, new FakeTranscriptionService(), cleanup, fakePaster, fakeHotkey, storage, history, fakeSound, playbackMuter: fakePlayback);
             model.Initialize();
-            Check(model.BuildVersion == "0.0.6" && model.AppVersion == "Version 0.0.6" && model.BuildLabel == "Build 0.0.6" && model.WindowTitle.Contains("Version 0.0.6"), "Build badge and version come from the running assembly");
+            Check(model.BuildVersion == "0.0.7" && model.AppVersion == "Version 0.0.7" && model.BuildLabel == "Build 0.0.7" && model.WindowTitle.Contains("Version 0.0.7"), "Build badge and version come from the running assembly");
             var originalModelPath = model.ModelPath;
             foreach (var choice in model.AvailableModels)
             {
@@ -312,7 +315,8 @@ internal static class Program
             model.SnippetTrigger = "my signature"; model.SnippetText = "Best regards,\nJolti"; model.SaveSnippetCommand.Execute(null);
 
             // Render only our own unshown WPF visual tree, never the user's screen or other windows.
-            var window = new MainWindow(model);
+            using var studio = CheckVoiceStudio(root, storage);
+            var window = new MainWindow(model, studio);
             var content = (FrameworkElement)window.Content;
             var tabs = (TabControl)window.FindName("Tabs");
             for (var i = 0; i < tabs.Items.Count; i++)
@@ -323,7 +327,18 @@ internal static class Program
                 var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
                 using var output = File.Create(Path.Combine(root, $"page-{i}.png")); encoder.Save(output);
             }
-            Check(true, "All six WPF pages load and render");
+            Check(tabs.Items.Count == 7 && tabs.SelectedContent is VoiceStudioView, "All seven WPF pages load and render");
+            // The Voice Studio page is long, so render each part of it, with Standard's controls visible.
+            studio.IsStandard = true;
+            var voicePage = (ScrollViewer)((FrameworkElement)tabs.SelectedContent).FindName("PageScroll");
+            for (var part = 0; part < 4; part++)
+            {
+                content.Measure(new Size(1064, 740)); content.Arrange(new Rect(0, 0, 1064, 740)); content.UpdateLayout();
+                voicePage.ScrollToVerticalOffset(part * 420); content.UpdateLayout();
+                var bitmap = new RenderTargetBitmap(1064, 740, 96, 96, PixelFormats.Pbgra32); bitmap.Render(content);
+                var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                using var output = File.Create(Path.Combine(root, $"voice-{part}.png")); encoder.Save(output);
+            }
             // Review populated content as well as empty pages at the new default window size.
             typeof(MainViewModel).GetProperty(nameof(MainViewModel.FinalText))!.SetValue(model, "Let's make room for the next great idea. I'll send the notes after our meeting.");
             typeof(MainViewModel).GetProperty(nameof(MainViewModel.RawTranscript))!.SetValue(model, "um let's make room for the next great idea i'll send the notes after our meeting");

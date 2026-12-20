@@ -4,7 +4,7 @@ using Jolti.ViewModels;
 namespace Jolti.Views;
 public partial class MainWindow : Window
 {
-    public MainWindow(MainViewModel viewModel) { InitializeComponent(); DataContext = viewModel; }
+    public MainWindow(MainViewModel viewModel, VoiceStudioViewModel voiceStudio) { InitializeComponent(); DataContext = viewModel; VoiceStudio.DataContext = voiceStudio; }
     private void OpenSettings(object sender, RoutedEventArgs e) => Tabs.SelectedIndex = 1;
     public event EventHandler? HiddenToTray;
     private void HideApp(object sender, RoutedEventArgs e) => Close();

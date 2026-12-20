@@ -7,7 +7,7 @@
     <Product>Jolti</Product>
     <Title>Jolti</Title>
     <!-- Increment the final number by one for each new feature release. -->
-    <Version>0.0.6</Version>
+    <Version>0.0.7</Version>
     <ApplicationIcon>Assets\Jolti.ico</ApplicationIcon>
     <TargetFramework>net8.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
@@ -20,6 +20,7 @@
     <Resource Include="Assets\Jolti.ico" />
     <Resource Include="Assets\Jolti.png" />
     <Content Include="Assets\bloop.mp3" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="VoiceService\jolti_voice_service.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <PackageReference Include="Whisper.net" Version="1.9.1" />
     <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
     <PackageReference Include="NAudio" Version="2.2.1" />

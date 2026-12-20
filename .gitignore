@@ -5,6 +5,10 @@
 artifacts/
 
 # Local/private data and model weights
+voice-studio/
+__pycache__/
+*.safetensors
+*.pt
 models/
 recordings/
 transcripts/

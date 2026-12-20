@@ -1,6 +1,6 @@
 # Jolti
 
-Feature/build number: **0.0.6**. It appears as Build 0.0.6 on the Dictation page and Version 0.0.6 in Settings, the window title, and the tray tooltip. The number is read from the running executable. For each future feature release, increment the final number in `src/Jolti/Jolti.csproj` by one (0.0.6, 0.0.7, and so on), then publish a new build. This counter is separate from saved settings and does not change merely because the source files changed.
+Feature/build number: **0.0.7**. It appears as Build 0.0.7 on the Dictation page and Version 0.0.7 in Settings, the window title, and the tray tooltip. The number is read from the running executable. For each future feature release, increment the final number in `src/Jolti/Jolti.csproj` by one (0.0.7, 0.0.8, and so on), then publish a new build. This counter is separate from saved settings and does not change merely because the source files changed.
 
 A private, local Windows voice dictation app built with C# / .NET 8 / WPF. Hold **Ctrl + Win**, speak, and release to transcribe with local Whisper, clean up the text, and type it directly into the focused app without touching your clipboard. No audio leaves your device.
 
@@ -40,11 +40,11 @@ Run from the repository (Jolti is stopped automatically after the build succeeds
 .\publish.ps1 "Describe your changes"
 ```
 
-The script builds a self-contained Release version in a staging folder, stops any running Jolti process, replaces the fixed install folder, commits all nonignored repository changes, and pushes the current branch to `origin`. The commit message is optional; it defaults to a timestamp. Both `.\publish.ps1 "Describe your changes"` and `.\Publish-Jolti.ps1 -Message "Describe your changes"` work. With no source changes, it still publishes and pushes existing commits. It does not increment the app version automatically.
+The script builds a self-contained Release version in a staging folder, stops any running Jolti process, replaces the fixed install folder, copies the build to `Jolti-Windows-x64` on your Desktop, commits all nonignored repository changes, and pushes the current branch to `origin`. The commit message is optional; it defaults to a timestamp. Both `.\publish.ps1 "Describe your changes"` and `.\Publish-Jolti.ps1 -Message "Describe your changes"` work. With no source changes, it still publishes and pushes existing commits. It does not increment the app version automatically.
 
 Finish any recording or transcription before publishing: stopping Jolti discards work in progress. Jolti remains running if the build fails, and starts automatically after publishing and pushing succeed.
 
-The previous installed build is retained in a timestamped `artifacts/publish/backup-*` folder. A build failure leaves the installed version unchanged. If committing or pushing fails, the updated local build and any completed commit remain; fix the reported error and rerun. The script does not force-push or resolve remote conflicts. Build output stays excluded from Git. Git credentials and NuGet access must be available.
+The previous installed build is retained in a timestamped `artifacts/publish/backup-*` folder. A build failure leaves the installed version unchanged. The Desktop copy is overwritten in place without a backup; extra files in that folder are kept, and the folder is created if missing. If the Desktop copy fails, the script stops before committing or pushing. If committing or pushing fails, the updated local build and any completed commit remain; fix the reported error and rerun. The script does not force-push or resolve remote conflicts. Build output stays excluded from Git. Git credentials and NuGet access must be available.
 
 The script launches the updated app automatically at the end. If publishing stops with an error after closing Jolti, you can run `.\Start-Jolti.ps1` to open it manually. Future Windows sign-ins use the same startup shortcut. Old backup folders can be removed when you no longer need them.
 
@@ -84,7 +84,8 @@ src/Jolti/
   Infrastructure/   Atomic JSON storage and narrow Win32 interop
   Services/         Audio, hotkeys, paste, cleanup, Whisper/test routing
   ViewModels/       MVVM state, commands, recording workflow, cancellation
-  Views/            Main window, model picker, floating indicator
+  Views/            Main window, Voice Studio page, model picker, floating indicator
+  VoiceService/     Local Python service that runs Chatterbox for Voice Studio
   App.xaml.cs       Dependency injection, lifecycle, tray
 scripts/            Explicit, checksum-verified model acquisition
 tests/Jolti.Checks/  Executable regression checks and optional real inference test
@@ -96,7 +97,7 @@ Fake mode remains explicitly available for regression testing and returns a fixe
 
 ## Privacy
 
-- Microphone capture is explicit and indicated by the floating status window. Audio is 16 kHz mono 16-bit WAV held in memory. Recordings are never saved, including when transcript history is enabled. Buffers are cleared where practical after processing. OS paging and managed memory do not provide secure-erasure guarantees.
+- For dictation, microphone capture is explicit and indicated by the floating status window. Audio is 16 kHz mono 16-bit WAV held in memory. Recordings are never saved, including when transcript history is enabled. Buffers are cleared where practical after processing. OS paging and managed memory do not provide secure-erasure guarantees.
 - Settings, including the model path, live in `%LOCALAPPDATA%\Jolti\settings.json`. Optional raw/final transcript history lives beside it in `history.json`. History is **off by default**. Files are plain JSON protected by your Windows account, outside this source tree even if the source is in OneDrive.
 - Delete All History deletes saved entries and the temporary history file, and clears the current result. It does not securely erase recovery data or backups, clear the clipboard, delete model files, or remove text from other apps. Disabling history stops future saves but keeps older entries.
 - No screenshots, screen contents, window titles/text, accessibility-tree inspection, typed characters, password inspection, clipboard reading/history access, telemetry, accounts, sync, or automatic sharing.
@@ -104,6 +105,7 @@ Fake mode remains explicitly available for regression testing and returns a fixe
 - Dictation never reads or changes the clipboard and has no clipboard fallback. Only explicit Copy buttons replace the previous clipboard without reading/restoring it. Windows clipboard-history/cloud exclusion flags are set; third-party clipboard managers may ignore them. Other apps can still read the current clipboard.
 - Direct insertion uses one SendInput Unicode sequence after checking focus and waiting for modifiers to be released. It preserves UTF-16 characters, including surrogate pairs, and does not send Ctrl+V. It never forces focus or bypasses Windows privilege boundaries.
 - Whisper uses only the CPU runtime and local models under `%LOCALAPPDATA%\Jolti\models`. Model files and directory ancestors cannot be symbolic links or junctions. SHA-256 is verified once per cached model; the model remains opened with read-only sharing throughout inference to prevent ordinary writes/replacement. Network requests occur only for explicitly requested model downloads from Hugging Face. No audio or transcripts are uploaded.
+- Voice Studio is the exception to "audio is never saved": it keeps the voice profiles and generated speech you create, with their scripts, until you delete them. See Voice Studio below.
 
 ## Known limitations
 
@@ -118,7 +120,7 @@ Fake mode remains explicitly available for regression testing and returns a fixe
 
 ## Validation
 
-The updated Release build passes with 0 warnings and 0 errors. All 34 checks passed on the bundled .NET 8 runtime, including native Whisper recognition of the public speech fixture, cancellation, and the existing workflow regression checks. The English model's SHA-256 matches the upstream metadata.
+The updated Release build passes with 0 warnings and 0 errors. All 160 checks passed on the bundled .NET 8 runtime, including native Whisper recognition of the public speech fixture, cancellation, and the existing workflow regression checks. The English model's SHA-256 matches the upstream metadata.
 
 ```powershell
 dotnet run --project tests/Jolti.Checks -c Release
@@ -201,3 +203,46 @@ The nine red recording bars now display a rolling history of real RMS microphone
 To undo inserted text, use the focused destination application's native Undo immediately, before further edits. Automatic undo is intentionally not injected: Jolti cannot verify the destination caret, edit history or which input the app actually accepted without weakening its privacy design. Undo behavior varies by application; check the result and use Copy final text if needed.
 
 Validation: the new Windows regression checks cover meter math, simulated indicator responses, writing mode behavior, settings migration, saved-versus-draft selection, and the existing workflow. Run them on Windows with `dotnet run --project tests/Jolti.Checks -c Release`. Manually verify the microphone indicator, profiles, and target application behavior before releasing.
+
+## Voice Studio (0.0.7)
+
+Voice Studio turns a script into speech in a cloned voice, using [Chatterbox](https://github.com/resemble-ai/chatterbox) on this computer. It is separate from dictation and optional: without Chatterbox, the page explains what is missing and the rest of Jolti works as before.
+
+1. Open **Voice Studio** and record 10 to 20 seconds of natural speech, or import a recording (WAV, MP3, M4A and other formats Windows can decode). Jolti keeps up to the first 30 seconds; at least 6 are required.
+2. Name the voice, confirm that it is yours or that the speaker gave you explicit permission, and save the profile.
+3. Choose an engine. **Turbo** is the default. **Standard** is slower and adds expressiveness and pace controls.
+4. Write a script of up to 10,000 characters and choose **Generate speech**. You can queue more while one is running, and cancel any of them.
+5. Play, seek, regenerate, or export as WAV. MP3 export appears when Windows has an MP3 encoder.
+
+Scripts are split at sentence ends into parts of at most 280 characters, generated in order, and joined with short pauses. A new line gives a longer pause.
+
+### Setup
+
+Jolti uses an existing Chatterbox environment and does not install or change it. By default it runs `%USERPROFILE%\.venvs\chatterbox\Scripts\python.exe`. To use another environment, set the `JOLTI_CHATTERBOX_PYTHON` environment variable to its `python.exe` and restart Jolti. The environment needs the `chatterbox-tts` package, which includes the FastAPI and Uvicorn packages the service uses (through Gradio).
+
+Model files must already be in the Hugging Face cache, because the service runs offline. To download them once, run Chatterbox's own `example_tts_turbo.py` or `example_tts.py` (change the device to `cpu` if needed).
+
+### How it works
+
+- The first generation starts `VoiceService/jolti_voice_service.py`. It listens only on 127.0.0.1, on a random port, and rejects requests without a token created for that launch. It stops when Jolti exits, crashes, or is stopped.
+- Only one model is in memory at a time. Switching engines unloads the first. The model is released after 10 idle minutes.
+- The processed voice recording is reused until the recording or engine changes.
+- The service runs at below-normal priority so dictation stays responsive.
+
+### Performance
+
+Measured on an Intel Core Ultra 5 235U, CPU only, for about 12 seconds of speech with the model already loaded: Turbo about 51 seconds, Standard about 136 seconds. Peak memory was about 6 to 6.5 GB. Estimates in the app are based on these figures and adjust to the actual pace.
+
+### Storage and privacy
+
+Profiles and generations are stored in `%LOCALAPPDATA%\Jolti\voice-studio` as ordinary audio files and plain JSON, protected by your Windows account. Deleting one removes its audio file. Delete All History on the History page does not affect them. Text and audio are never uploaded. Chatterbox adds an inaudible watermark that marks its output as AI-generated.
+
+### Checks
+
+The regular checks cover Voice Studio with a fake engine. To test the real models, pass a voice recording:
+
+```powershell
+dotnet run --project tests/Jolti.Checks -c Release -- --voice path\to\recording.wav
+```
+
+This takes several minutes and writes its audio under `%LOCALAPPDATA%\Jolti\voice-checks`, outside the repository and any synced folder. Delete that folder when you are done.
