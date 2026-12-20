@@ -1,0 +1,23 @@
+name: Windows regression checks
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-checks:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build
+        run: dotnet build Jolti.sln -c Release
+      - name: Run local regression checks
+        run: dotnet run --project tests/Jolti.Checks -c Release --no-build

@@ -28,6 +28,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private string _selectedHotkey = "Ctrl + Win";
     private bool _cleanupEnabled = true, _saveHistory, _autoStopOnSilence = true, _spokenCommandsEnabled = true;
     private CancellationTokenSource? _processing;
+    private string _writingMode = WritingModes.Natural;
     private string _transcriptionMode = "Local Whisper";
     private string _modelPath = new AppSettings().ModelPath;
     public ObservableCollection<Microphone> Microphones { get; } = [];
@@ -36,6 +37,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public string[] TranscriptionModes { get; } = ["Local Whisper", "Fake (test only)"];
     public string TranscriptionMode { get => _transcriptionMode; set { Set(ref _transcriptionMode, value); SettingsChanged(); } }
     public string ModelPath { get => _modelPath; set { Set(ref _modelPath, value); Notify(nameof(SelectedModel)); RefreshModelState(true); SettingsChanged(); } }
+    public IReadOnlyList<string> AvailableWritingModes => WritingModes.All;
+    public string WritingMode
+    {
+        get => _writingMode;
+        set
+        {
+            Set(ref _writingMode, WritingModes.Normalize(value));
+            Notify(nameof(WritingModeDescription)); Notify(nameof(UsesProseRules)); SettingsChanged();
+        }
+    }
+    public string WritingModeDescription => WritingModes.Describe(WritingMode);
+    public bool UsesProseRules => WritingModes.UsesProseRules(WritingMode);
+    public string ActiveWritingMode => _saved.WritingMode;
+    public double MicrophoneLevel => _recording && _audio is IAudioLevelSource source ? source.LatestRms : 0;
     public string ActiveHotkey => _saved.Hotkey;
     public bool IsTestMode => _saved.TranscriptionMode == "Fake (test only)";
     public string BuildVersion => typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
@@ -43,24 +58,25 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public string BuildLabel => $"Build {BuildVersion}";
     public string WindowTitle => $"Jolti · {AppVersion}";
     public bool IsProcessing => _busy;
+    public bool HasInsertedResult => Status == "Text inserted" && HasResult;
     public bool HasResult => !string.IsNullOrWhiteSpace(FinalText);
     public string HistoryNote => _saved.SaveHistory ? "New transcripts are saved on this device." : "History is off. Turn it on in Settings to save future transcripts.";
     public string SettingsNote => MicrophoneId != _saved.MicrophoneId || SelectedHotkey != _saved.Hotkey ||
         TranscriptionMode != _saved.TranscriptionMode || ModelPath != _saved.ModelPath ||
         CleanupEnabled != _saved.CleanupEnabled || SaveHistory != _saved.SaveHistory || RecordingSoundEnabled != _saved.RecordingSoundEnabled ||
         MutePlaybackWhileRecording != _saved.MutePlaybackWhileRecording || AutoStopOnSilence != _saved.AutoStopOnSilence ||
-        SpokenCommandsEnabled != _saved.SpokenCommandsEnabled
+        SpokenCommandsEnabled != _saved.SpokenCommandsEnabled || WritingMode != _saved.WritingMode
         ? "You have unsaved changes." : "Your settings are up to date.";
     private void SettingsChanged() { Notify(nameof(SettingsNote)); Notify(nameof(DownloadStatus)); }
     public string ProviderDescription => _saved.TranscriptionMode == "Fake (test only)"
         ? "TEST MODE - A fixed sentence is returned. Select Local Whisper in Settings to recognize speech."
         : "LOCAL WHISPER - Speech is transcribed on this device. No audio is uploaded. Loading the model can take a moment.";
     public RelayCommand CancelCommand { get; }
-    public string Status { get => _status; private set { Set(ref _status, value); Notify(nameof(StatusColor)); } }
+    public string Status { get => _status; private set { Set(ref _status, value); Notify(nameof(StatusColor)); Notify(nameof(HasInsertedResult)); } }
     public string StatusColor => Status switch { "Recording" => "#E05266", "Transcribing" => "#E0A52D", "Text inserted" => "#178773", "Error" => "#CA3F4F", _ => "#54738B" };
     public string Message { get => _message; private set => Set(ref _message, value); }
     public string RawTranscript { get => _raw; private set => Set(ref _raw, value); }
-    public string FinalText { get => _final; private set { Set(ref _final, value); Notify(nameof(HasResult)); } }
+    public string FinalText { get => _final; private set { Set(ref _final, value); Notify(nameof(HasResult)); Notify(nameof(HasInsertedResult)); } }
     public int MicrophoneId { get => _microphoneId; set { Set(ref _microphoneId, value); SettingsChanged(); } }
     public string SelectedHotkey { get => _selectedHotkey; set { Set(ref _selectedHotkey, value); SettingsChanged(); } }
     public bool CleanupEnabled { get => _cleanupEnabled; set { Set(ref _cleanupEnabled, value); SettingsChanged(); } }
@@ -104,6 +120,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _saved = _store.Load();
             if (!Hotkeys.Contains(_saved.Hotkey)) _saved.Hotkey = Hotkeys[0];
             MicrophoneId = _saved.MicrophoneId; SelectedHotkey = _saved.Hotkey;
+            _saved.WritingMode = WritingModes.Normalize(_saved.WritingMode);
+            WritingMode = _saved.WritingMode;
+            Notify(nameof(ActiveWritingMode));
             CleanupEnabled = _saved.CleanupEnabled; SaveHistory = _saved.SaveHistory;
             RecordingSoundEnabled = _saved.RecordingSoundEnabled;
             MutePlaybackWhileRecording = _saved.MutePlaybackWhileRecording;
@@ -132,14 +151,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void SaveSettings()
     {
         var settings = new AppSettings { MicrophoneId = MicrophoneId, Hotkey = SelectedHotkey,
-            CleanupEnabled = CleanupEnabled, SaveHistory = SaveHistory, TranscriptionMode = TranscriptionMode, ModelPath = ModelPath.Trim(), RecordingSoundEnabled = RecordingSoundEnabled,
+            WritingMode = WritingMode, CleanupEnabled = CleanupEnabled, SaveHistory = SaveHistory, TranscriptionMode = TranscriptionMode, ModelPath = ModelPath.Trim(), RecordingSoundEnabled = RecordingSoundEnabled,
             MutePlaybackWhileRecording = MutePlaybackWhileRecording, AutoStopOnSilence = AutoStopOnSilence, SpokenCommandsEnabled = SpokenCommandsEnabled };
         if (!TranscriptionModes.Contains(settings.TranscriptionMode)) throw new InvalidOperationException("Choose a transcription mode.");
         if (settings.TranscriptionMode == "Local Whisper")
         {
             using var validation = new WhisperTranscriptionService(); validation.Configure(settings); validation.Validate();
         }
-        _store.Save(settings); _saved = settings; _hotkey.Configure(settings.Hotkey);
+        _store.Save(settings); _saved = settings; Notify(nameof(ActiveWritingMode)); _hotkey.Configure(settings.Hotkey);
         if (_transcriber is IConfigurableTranscriptionService configurable) configurable.Configure(settings);
         Notify(nameof(ProviderDescription));
         Notify(nameof(ActiveHotkey)); Notify(nameof(IsTestMode)); Notify(nameof(HistoryNote)); SettingsChanged();
@@ -232,10 +251,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (_saved.RecordingSoundEnabled && _sound != null) PlayEndSound();
             RawTranscript = await _transcriber.TranscribeAsync(audio, _processing.Token);
             _processing.Token.ThrowIfCancellationRequested();
-            FinalText = _saved.CleanupEnabled ? _cleanup.Clean(RawTranscript) : RawTranscript;
-            if (_saved.SpokenCommandsEnabled) FinalText = SpokenCommands.Apply(FinalText);
-            FinalText = DictionaryCorrections.Apply(FinalText, DictionaryEntries);
-            FinalText = SnippetExpansion.Apply(FinalText, Snippets);
+            FinalText = WritingProfile.Apply(RawTranscript, _saved, _cleanup, DictionaryEntries, Snippets);
             if (string.IsNullOrWhiteSpace(FinalText)) throw new InvalidOperationException("No text was returned.");
             string? historyError = null;
             if (_saved.SaveHistory)
